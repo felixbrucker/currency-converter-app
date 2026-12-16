@@ -261,13 +261,13 @@ class ConversionViewModel(application: Application) : AndroidViewModel(applicati
         val baseCurrencyCode = activeCurrency?.code ?: activeCode
 
         val effectiveAmount: Double = if (isHint || activeInput.isBlank()) {
-            activeHint.replace(",", "").toDoubleOrNull() ?: 1.0
+            CurrencyFormatter.parseAmount(activeHint) ?: 1.0
         } else {
             // Try to parse the input, but if it contains math, use the last valid amount for real-time conversion
             if (activeInput.any { it in CurrencyFormatter.MATH_OPERATORS }) {
-                activeHint.replace(",", "").toDoubleOrNull() ?: 1.0
+                CurrencyFormatter.parseAmount(activeHint) ?: 1.0
             } else {
-                activeInput.replace(",", "").toDoubleOrNull() ?: 0.0
+                CurrencyFormatter.parseAmount(activeInput) ?: 0.0
             }
         }
 
@@ -468,9 +468,9 @@ class ConversionViewModel(application: Application) : AndroidViewModel(applicati
     fun onRowFocused(code: String) {
         val currentState = uiState.value
         val targetRow = currentState.rows.find { it.currency.code.equals(code, ignoreCase = true) }
-        val currentAmountText = targetRow?.displayedAmountText?.replace(",", "") ?: "1.00"
+        val currentAmountText = targetRow?.displayedAmountText ?: "1.00"
 
-        val parsed = currentAmountText.toDoubleOrNull() ?: 1.0
+        val parsed = CurrencyFormatter.parseAmount(currentAmountText) ?: 1.0
         val cleanAmount = if (parsed <= 0.0) 1.0 else parsed
         val activeCurrency = CurrenciesCatalog.find(code) ?: return
         val formatted = CurrencyFormatter.formatAmount(cleanAmount, activeCurrency)
@@ -509,7 +509,7 @@ class ConversionViewModel(application: Application) : AndroidViewModel(applicati
             if (cleaned.isNotBlank()) {
                 val isMath = cleaned.any { it in CurrencyFormatter.MATH_OPERATORS }
                 if (!isMath) {
-                    val parsed = cleaned.toDoubleOrNull()
+                    val parsed = CurrencyFormatter.parseAmount(cleaned)
                     if (parsed != null) {
                         _activeHintAmount.value = cleaned
                     }
@@ -526,7 +526,7 @@ class ConversionViewModel(application: Application) : AndroidViewModel(applicati
             val parsed = if (currentInput.any { it in CurrencyFormatter.MATH_OPERATORS }) {
                 com.felixbrucker.currencyconverter.util.MathEvaluator.evaluate(currentInput)
             } else {
-                currentInput.toDoubleOrNull()
+                CurrencyFormatter.parseAmount(currentInput)
             }
 
             if (parsed != null && parsed.isFinite() && parsed > 0.0) {

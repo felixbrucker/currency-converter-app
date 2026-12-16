@@ -240,7 +240,7 @@ fun ConversionCard(
                 }
             }
 
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(6.dp))
 
             // Amount Field and Exchange Rate below it (Right)
             Column(
@@ -329,7 +329,8 @@ fun ConversionCard(
                                                     MaterialTheme.colorScheme.onSurface
                                                 }
                                             ),
-                                            maxLines = 1
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                     innerTextField()

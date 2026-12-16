@@ -84,6 +84,20 @@ object MathEvaluator {
                 throw RuntimeException("Unexpected: " + ch.toChar())
             }
 
+            if (ch == 'k'.code || ch == 'K'.code) {
+                x *= 1_000.0
+                nextChar()
+            } else if (ch == 'm'.code || ch == 'M'.code) {
+                x *= 1_000_000.0
+                nextChar()
+            } else if (ch == 'b'.code || ch == 'B'.code) {
+                x *= 1_000_000_000.0
+                nextChar()
+            } else if (ch == 't'.code || ch == 'T'.code) {
+                x *= 1_000_000_000_000.0
+                nextChar()
+            }
+
             return x
         }
     }
