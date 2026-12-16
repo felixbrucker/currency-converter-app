@@ -455,6 +455,9 @@ class ConversionViewModel(application: Application) : AndroidViewModel(applicati
         )
 
     fun onOpenChartSheet(code: String) {
+        if (code == "USD" && _activeCurrencyCode.value == "USD") {
+            return
+        }
         _selectedChartCurrencyCode.value = code
     }
 
