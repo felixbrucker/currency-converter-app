@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -32,7 +33,7 @@ fun RateSparkline(
     Box(
         modifier = modifier
             .width(36.dp)
-            .height(6.dp)
+            .height(8.dp)
             .padding(horizontal = 2.dp)
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -51,6 +52,20 @@ fun RateSparkline(
                     path.lineTo(x, y)
                 }
             }
+
+            val fillPath = Path().apply {
+                addPath(path)
+                lineTo(size.width, size.height)
+                lineTo(0f, size.height)
+                close()
+            }
+
+            drawPath(
+                path = fillPath,
+                brush = Brush.verticalGradient(
+                    colors = listOf(lineColor.copy(alpha = 0.32f), Color.Transparent)
+                )
+            )
 
             drawPath(
                 path = path,
