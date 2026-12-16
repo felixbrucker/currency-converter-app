@@ -76,4 +76,48 @@ interface CurrencyDao {
 
     @Query("DELETE FROM exchange_rate_providers WHERE name IN (:names)")
     suspend fun deleteProviders(names: List<String>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertHistoricalRates(rates: List<HistoricalRateEntity>)
+
+    @Query(
+        """
+        SELECT h1.* FROM historical_rates h1
+        WHERE NOT EXISTS (
+            SELECT 1 FROM historical_rates h2
+            WHERE h2.code = h1.code
+              AND (h2.createdAt > h1.createdAt OR (h2.createdAt = h1.createdAt AND h2.id > h1.id))
+        )
+        """
+    )
+    suspend fun getLatestHistoricalRates(): List<HistoricalRateEntity>
+
+    @Query(
+        """
+        SELECT h1.* FROM historical_rates h1
+        WHERE h1.code IN (:codes)
+          AND h1.createdAt BETWEEN :windowStart AND :windowEnd
+          AND NOT EXISTS (
+              SELECT 1 FROM historical_rates h2
+              WHERE h2.code = h1.code
+                AND h2.createdAt BETWEEN :windowStart AND :windowEnd
+                AND (
+                    ABS(h2.createdAt - :targetTimestamp) < ABS(h1.createdAt - :targetTimestamp)
+                    OR (ABS(h2.createdAt - :targetTimestamp) = ABS(h1.createdAt - :targetTimestamp) AND h2.id < h1.id)
+                )
+          )
+        """
+    )
+    fun getHistoricalRatesInWindow(
+        codes: List<String>,
+        windowStart: Instant,
+        windowEnd: Instant,
+        targetTimestamp: Instant
+    ): Flow<List<HistoricalRateEntity>>
+
+    @Query("SELECT * FROM historical_rates WHERE code IN (:codes) AND createdAt >= :since ORDER BY createdAt ASC")
+    fun getHistoricalRatesSince(codes: List<String>, since: Instant): Flow<List<HistoricalRateEntity>>
+
+    @Query("DELETE FROM historical_rates WHERE createdAt < :cutoff")
+    suspend fun deleteHistoricalRatesBefore(cutoff: Instant)
 }

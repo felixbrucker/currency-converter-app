@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.felixbrucker.currencyconverter.model.ConversionRowState
+import com.felixbrucker.currencyconverter.model.CurrencyHistoricalSummary
 import com.felixbrucker.currencyconverter.model.CurrencyType
 import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.milliseconds
@@ -62,6 +63,7 @@ import kotlin.time.Duration.Companion.milliseconds
 @Composable
 fun ConversionCard(
     rowState: ConversionRowState,
+    historicalSummary: CurrencyHistoricalSummary?,
     modifier: Modifier = Modifier,
     isDragging: Boolean = false,
     onRowFocus: (String) -> Unit,
@@ -142,7 +144,7 @@ fun ConversionCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .padding(horizontal = 12.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -185,7 +187,7 @@ fun ConversionCard(
                         }
                     }
 
-                    Spacer(modifier = Modifier.width(12.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
 
                     Column {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -197,6 +199,12 @@ fun ConversionCard(
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                             )
+                            if (historicalSummary?.changePercent7d != null) {
+                                Spacer(modifier = Modifier.width(5.dp))
+                                ChangePercentageBadge(
+                                    changePercent = historicalSummary.changePercent7d
+                                )
+                            }
                             if (rowState.isStale || rowState.isRateUnavailable) {
                                 Spacer(modifier = Modifier.width(6.dp))
                                 IndicatorBox(
@@ -208,21 +216,30 @@ fun ConversionCard(
                                 )
                             }
                         }
-                        Text(
-                            text = rowState.currency.name,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontSize = 11.sp
-                            ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.widthIn(max = 120.dp)
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = rowState.currency.name,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontSize = 11.sp
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.widthIn(max = 110.dp)
+                            )
+                            if (historicalSummary != null && historicalSummary.sparklinePoints.size >= 2) {
+                                Spacer(modifier = Modifier.width(6.dp))
+                                RateSparkline(
+                                    points = historicalSummary.sparklinePoints,
+                                    isPositive = (historicalSummary.changePercent7d ?: 0.0) >= 0.0
+                                )
+                            }
+                        }
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(8.dp))
 
             // Amount Field and Exchange Rate below it (Right)
             Column(

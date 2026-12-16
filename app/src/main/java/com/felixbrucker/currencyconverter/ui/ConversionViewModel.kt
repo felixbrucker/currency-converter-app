@@ -14,10 +14,13 @@ import com.felixbrucker.currencyconverter.data.worker.ExchangeRateSyncWorker
 import com.felixbrucker.currencyconverter.extensions.aggregate
 import com.felixbrucker.currencyconverter.model.ConversionRowState
 import com.felixbrucker.currencyconverter.model.Currency
-import com.felixbrucker.currencyconverter.model.CurrencyType
+import com.felixbrucker.currencyconverter.model.CurrencyHistoricalSummary
+import com.felixbrucker.currencyconverter.model.HistoricalChartSheetState
 import com.felixbrucker.currencyconverter.util.CurrencyFormatter
 import com.felixbrucker.currencyconverter.util.ConnectivityObserver
+import com.felixbrucker.currencyconverter.util.HistoricalRateCalculator
 import com.felixbrucker.currencyconverter.util.NetworkConnectivityObserver
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -28,6 +31,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlin.text.lowercase
@@ -83,6 +90,8 @@ class ConversionViewModel(application: Application) : AndroidViewModel(applicati
     private val _countdownSeconds = MutableStateFlow(300)
     private val _maxCountdownSeconds = MutableStateFlow(300)
 
+    private val _selectedChartCurrencyCode = MutableStateFlow<String?>(null)
+
     private var countdownJob: Job? = null
     private val connectivityObserver = NetworkConnectivityObserver(application)
 
@@ -91,7 +100,10 @@ class ConversionViewModel(application: Application) : AndroidViewModel(applicati
             repository.initializeIfEmpty()
             loadSettings()
             if (_isOnline.value) {
-                refreshRates(showLoadingIndicator = true)
+                val synced = refreshRatesInternal(showLoadingIndicator = true)
+                if (synced) {
+                    repository.pruneHistoricalRates()
+                }
             }
             startCountdownTimer()
         }
@@ -335,6 +347,121 @@ class ConversionViewModel(application: Application) : AndroidViewModel(applicati
         initialValue = ConversionUiState()
     )
 
+    private val selectedCurrencyCodesFlow: StateFlow<List<String>> = repository.userCurrenciesFlow
+        .map { currencies ->
+            currencies.filter { it.isSelected }.map { it.code }.distinct().sorted()
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = emptyList()
+        )
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val sevenDayRefRatesFlow = selectedCurrencyCodesFlow.flatMapLatest { codes ->
+        repository.getSevenDayReferenceRatesFlow(codes)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val sparklineRatesFlow = selectedCurrencyCodesFlow.flatMapLatest { codes ->
+        repository.getSparklineHistoricalRatesFlow(codes)
+    }
+
+    val historicalSummaries: StateFlow<Map<String, CurrencyHistoricalSummary>> = combine(
+        selectedCurrencyCodesFlow,
+        sparklineRatesFlow,
+        repository.ratesFlow,
+        sevenDayRefRatesFlow,
+        _activeCurrencyCode,
+    ) { selectedCodes, sparklineRates, liveRates, sevenDayRefs, activeCode ->
+        val historyByCode = sparklineRates.groupBy { it.code }
+        HistoricalRateCalculator.buildSummaryMap(
+            codes = selectedCodes,
+            baseCode = activeCode,
+            historyByCode = historyByCode,
+            liveRates = liveRates,
+            sevenDayRefRates = sevenDayRefs,
+            nowMillis = now().toEpochMilliseconds()
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyMap()
+    )
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val chartSheetState: StateFlow<HistoricalChartSheetState?> = combine(
+        _selectedChartCurrencyCode,
+        _activeCurrencyCode,
+    ) { selectedCode, activeCode ->
+        selectedCode?.let { it to activeCode }
+    }
+        .distinctUntilChanged()
+        .flatMapLatest { pair ->
+            if (pair == null) {
+                flowOf(null)
+            } else {
+                val (code, activeCode) = pair
+                combine(
+                    repository.getFullHistoricalRatesFlow(targetCode = code, baseCode = activeCode),
+                    repository.ratesFlow,
+                    historicalSummaries,
+                ) { fullRates, liveRates, summaries ->
+                    val currency = CurrenciesCatalog.find(code) ?: return@combine null
+                    val historyByCode = fullRates.groupBy { it.code }
+                    val points = HistoricalRateCalculator.buildSeriesForPair(
+                        targetCode = code,
+                        baseCode = activeCode,
+                        historyByCode = historyByCode,
+                        liveRates = liveRates
+                    )
+                    val liveTarget = liveRates[code]?.rateToUsd
+                    val liveBase = liveRates[activeCode]?.rateToUsd
+                    val currentRate = if (code == activeCode) {
+                        liveTarget
+                    } else if (liveTarget != null && liveBase != null && liveBase > 0.0) {
+                        liveTarget / liveBase
+                    } else {
+                        null
+                    }
+                    val currentRateText = if (currentRate != null) {
+                        val baseLabel = if (code == activeCode) "USD" else activeCode
+                        val displayRate = if (code == activeCode && liveTarget != null) liveTarget else currentRate
+                        "1 $baseLabel = ${CurrencyFormatter.formatRate(displayRate, currency)} ${currency.code}"
+                    } else {
+                        "Rate unavailable"
+                    }
+                    val summary = summaries[code]
+                    val high = points.maxOfOrNull { it.rate } ?: 0.0
+                    val low = points.minOfOrNull { it.rate } ?: 0.0
+                    val avg = if (points.isNotEmpty()) points.map { it.rate }.average() else 0.0
+
+                    HistoricalChartSheetState(
+                        currency = currency,
+                        baseCurrencyCode = activeCode,
+                        currentRateText = currentRateText,
+                        changePercent = summary?.changePercent7d,
+                        points = points,
+                        high = high,
+                        low = low,
+                        avg = avg
+                    )
+                }
+            }
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = null
+        )
+
+    fun onOpenChartSheet(code: String) {
+        _selectedChartCurrencyCode.value = code
+    }
+
+    fun onDismissChartSheet() {
+        _selectedChartCurrencyCode.value = null
+    }
+
     fun onRowFocused(code: String) {
         val currentState = uiState.value
         val targetRow = currentState.rows.find { it.currency.code.equals(code, ignoreCase = true) }
@@ -391,7 +518,7 @@ class ConversionViewModel(application: Application) : AndroidViewModel(applicati
 
     fun onFinishInput() {
         val currentInput = _activeInputText.value.trim()
-        
+
         if (currentInput.isNotBlank()) {
             val parsed = if (currentInput.any { it in CurrencyFormatter.MATH_OPERATORS }) {
                 com.felixbrucker.currencyconverter.util.MathEvaluator.evaluate(currentInput)
@@ -461,25 +588,31 @@ class ConversionViewModel(application: Application) : AndroidViewModel(applicati
             return
         }
         viewModelScope.launch {
-            if (showLoadingIndicator) {
-                _isRefreshing.value = true
-            }
-            val result = repository.refreshRates()
-            if (showLoadingIndicator) {
-                _isRefreshing.value = false
-            }
-            if (result.isSuccess) {
-                val syncResult = result.getOrThrow()
-                if (syncResult.providerErrors.isNotEmpty()) {
-                    val error = syncResult.providerErrors.aggregate()
-                    _uiEvent.emit(UiEvent.ShowSnackbar("Partial sync: ${error.message}", duration = SnackbarDuration.Long))
-                }
-            } else {
-                val error = result.exceptionOrNull()?.message ?: "Unknown error"
-                _uiEvent.emit(UiEvent.ShowSnackbar("Sync failed: $error", duration = SnackbarDuration.Long))
-            }
-            _countdownSeconds.value = _maxCountdownSeconds.value
+            refreshRatesInternal(showLoadingIndicator = showLoadingIndicator)
         }
+    }
+
+    private suspend fun refreshRatesInternal(showLoadingIndicator: Boolean): Boolean {
+        if (showLoadingIndicator) {
+            _isRefreshing.value = true
+        }
+        val result = repository.refreshRates()
+        if (showLoadingIndicator) {
+            _isRefreshing.value = false
+        }
+        val isSuccess = result.isSuccess
+        if (isSuccess) {
+            val syncResult = result.getOrThrow()
+            if (syncResult.providerErrors.isNotEmpty()) {
+                val error = syncResult.providerErrors.aggregate()
+                _uiEvent.emit(UiEvent.ShowSnackbar("Partial sync: ${error.message}", duration = SnackbarDuration.Long))
+            }
+        } else {
+            val error = result.exceptionOrNull()?.message ?: "Unknown error"
+            _uiEvent.emit(UiEvent.ShowSnackbar("Sync failed: $error", duration = SnackbarDuration.Long))
+        }
+        _countdownSeconds.value = _maxCountdownSeconds.value
+        return isSuccess
     }
 
     fun setBgSyncEnabled(enabled: Boolean) {

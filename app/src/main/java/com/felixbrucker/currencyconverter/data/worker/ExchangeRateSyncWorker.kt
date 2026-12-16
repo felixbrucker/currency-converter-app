@@ -24,6 +24,7 @@ class ExchangeRateSyncWorker(
         val repository = CurrencyRepository.getInstance(applicationContext)
         val result = repository.refreshRates()
         return if (result.isSuccess) {
+            repository.pruneHistoricalRates()
             val syncResult = result.getOrThrow()
             if (syncResult.providerErrors.isNotEmpty()) {
                 val error = syncResult.providerErrors.aggregate()

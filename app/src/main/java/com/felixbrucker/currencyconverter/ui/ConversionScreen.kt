@@ -63,6 +63,7 @@ import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.felixbrucker.currencyconverter.ui.components.ConversionCard
 import com.felixbrucker.currencyconverter.ui.components.CurrencySelectorSheet
+import com.felixbrucker.currencyconverter.ui.components.HistoricalRateBottomSheet
 import com.felixbrucker.currencyconverter.ui.components.MathOperatorToolbar
 import com.felixbrucker.currencyconverter.ui.components.RatesInfoDialog
 import com.felixbrucker.currencyconverter.ui.components.UpdateTimerHeader
@@ -76,6 +77,8 @@ fun ConversionScreen(
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val historicalSummaries by viewModel.historicalSummaries.collectAsStateWithLifecycle()
+    val chartSheetState by viewModel.chartSheetState.collectAsStateWithLifecycle()
     val countdownSeconds by viewModel.countdownSeconds.collectAsStateWithLifecycle()
 
     var showCurrencySheet by remember { mutableStateOf(false) }
@@ -94,6 +97,7 @@ fun ConversionScreen(
     }
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val chartModalSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val listState = rememberLazyListState()
 
     var draggedIndex by remember { mutableStateOf<Int?>(null) }
@@ -103,7 +107,7 @@ fun ConversionScreen(
     val onRowFocus = remember(viewModel) { { code: String -> viewModel.onRowFocused(code) } }
     val onAmountChange = remember(viewModel) { { input: String -> viewModel.onAmountInputChanged(input) } }
     val onFinishInput = remember(viewModel) { { viewModel.onFinishInput() } }
-    val onOpenCurrencySheet = remember { { _: String -> showCurrencySheet = true } }
+    val onOpenChartSheet = remember(viewModel) { { code: String -> viewModel.onOpenChartSheet(code) } }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -246,11 +250,12 @@ fun ConversionScreen(
                                 content = {
                                     ConversionCard(
                                         rowState = rowState,
+                                        historicalSummary = historicalSummaries[rowState.currency.code],
                                         isDragging = isDragging,
                                         onRowFocus = onRowFocus,
                                         onAmountChange = onAmountChange,
                                         onFinishInput = onFinishInput,
-                                        onCurrencyClick = onOpenCurrencySheet,
+                                        onCurrencyClick = onOpenChartSheet,
                                     )
                                 }
                             )
@@ -340,6 +345,14 @@ fun ConversionScreen(
     if (showRatesInfoDialog) {
         RatesInfoDialog(
             onDismiss = { showRatesInfoDialog = false }
+        )
+    }
+
+    chartSheetState?.let { activeChartState ->
+        HistoricalRateBottomSheet(
+            state = activeChartState,
+            sheetState = chartModalSheetState,
+            onDismiss = { viewModel.onDismissChartSheet() }
         )
     }
 }

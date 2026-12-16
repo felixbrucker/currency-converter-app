@@ -8,6 +8,7 @@ import com.felixbrucker.currencyconverter.data.local.AppDatabase
 import com.felixbrucker.currencyconverter.data.local.AppSettingEntity
 import com.felixbrucker.currencyconverter.data.local.ExchangeRateProviderEntity
 import com.felixbrucker.currencyconverter.data.local.ExchangeRateEntity
+import com.felixbrucker.currencyconverter.data.local.HistoricalRateEntity
 import com.felixbrucker.currencyconverter.data.local.UserCurrencyEntity
 import com.felixbrucker.currencyconverter.data.remote.ExchangeRateProvider
 import com.felixbrucker.currencyconverter.data.remote.LatestRatesResponse
@@ -24,9 +25,13 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlin.time.Clock.System.now
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Instant
 
 class CurrencyRepository(
     database: AppDatabase,
@@ -202,6 +207,7 @@ class CurrencyRepository(
             val updatedCount = if (anySuccess) {
                 val entities = freshRateEntities.values.toList()
                 dao.insertRates(entities)
+                persistHistoricalRatesIfNeeded(entities)
                 dao.setSetting(AppSettingEntity(KEY_LAST_SYNC_TIME, now.toEpochMilliseconds().toString()))
                 entities.size
             } else {
@@ -268,4 +274,65 @@ class CurrencyRepository(
     }
 
     suspend fun getSetting(key: String): String? = dao.getSetting(key)?.value
+
+    fun getSparklineHistoricalRatesFlow(codes: List<String>): Flow<List<HistoricalRateEntity>> {
+        if (codes.isEmpty()) return flowOf(emptyList())
+        return dao.getHistoricalRatesSince(codes = codes, since = now() - 7.days)
+    }
+
+    fun getFullHistoricalRatesFlow(targetCode: String, baseCode: String): Flow<List<HistoricalRateEntity>> {
+        val codes = listOf(targetCode, baseCode).distinct()
+        return dao.getHistoricalRatesSince(codes = codes, since = now() - 30.days)
+    }
+
+    fun getSevenDayReferenceRatesFlow(
+        codes: List<String>,
+        referenceNow: Instant = now()
+    ): Flow<Map<String, HistoricalRateEntity>> {
+        if (codes.isEmpty()) return flowOf(emptyMap())
+        return dao.getHistoricalRatesInWindow(
+            codes = codes,
+            windowStart = referenceNow - 10.days,
+            windowEnd = referenceNow,
+            targetTimestamp = referenceNow - 7.days
+        ).map { rows -> rows.associateBy { it.code } }
+    }
+
+    suspend fun pruneHistoricalRates() = withContext(Dispatchers.IO) {
+        dao.deleteHistoricalRatesBefore(now() - 33.days)
+    }
+
+    private suspend fun persistHistoricalRatesIfNeeded(freshRates: List<ExchangeRateEntity>) {
+        if (freshRates.isEmpty()) return
+        val latestByCode = dao.getLatestHistoricalRates().associateBy { it.code }
+        val toInsert = selectHistoricalRatesToPersist(freshRates, latestByCode)
+        if (toInsert.isNotEmpty()) {
+            dao.insertHistoricalRates(toInsert)
+        }
+    }
+}
+
+internal fun selectHistoricalRatesToPersist(
+    freshRates: List<ExchangeRateEntity>,
+    latestHistoricalByCode: Map<String, HistoricalRateEntity>
+): List<HistoricalRateEntity> {
+    return freshRates.mapNotNull { rate ->
+        val latest = latestHistoricalByCode[rate.code]
+        val elapsed = latest?.let { rate.lastUpdatedAt - it.createdAt }
+        val shouldPersist = when {
+            latest == null -> true
+            elapsed != null && elapsed >= 24.hours -> true
+            elapsed != null && elapsed >= 1.hours && rate.rateToUsd != latest.rateToUsd -> true
+            else -> false
+        }
+        if (shouldPersist) {
+            HistoricalRateEntity(
+                code = rate.code,
+                rateToUsd = rate.rateToUsd,
+                createdAt = rate.lastUpdatedAt
+            )
+        } else {
+            null
+        }
+    }
 }
