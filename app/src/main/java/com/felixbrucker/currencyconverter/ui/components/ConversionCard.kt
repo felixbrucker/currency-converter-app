@@ -76,6 +76,7 @@ fun ConversionCard(
     var isFieldFocused by remember { mutableStateOf(false) }
 
     val isActive = rowState.isFocused
+    val isUsdBaseRow = isActive && rowState.currency.code == "USD"
 
     var textFieldValue by remember(isActive) {
         mutableStateOf(TextFieldValue(rowState.enteredText, TextRange(rowState.enteredText.length)))
@@ -199,7 +200,7 @@ fun ConversionCard(
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                             )
-                            if (historicalSummary?.changePercent7d != null) {
+                            if (!isUsdBaseRow && historicalSummary?.changePercent7d != null) {
                                 Spacer(modifier = Modifier.width(5.dp))
                                 ChangePercentageBadge(
                                     changePercent = historicalSummary.changePercent7d
@@ -227,7 +228,7 @@ fun ConversionCard(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.widthIn(max = 110.dp)
                             )
-                            if (historicalSummary != null && historicalSummary.sparklinePoints.size >= 2) {
+                            if (!isUsdBaseRow && historicalSummary != null && historicalSummary.sparklinePoints.size >= 2) {
                                 Spacer(modifier = Modifier.width(6.dp))
                                 RateSparkline(
                                     points = historicalSummary.sparklinePoints,
