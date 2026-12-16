@@ -32,8 +32,8 @@ fun RateSparkline(
     Box(
         modifier = modifier
             .width(36.dp)
-            .height(14.dp)
-            .padding(horizontal = 2.dp, vertical = 1.dp)
+            .height(6.dp)
+            .padding(horizontal = 2.dp)
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             if (points.size < 2) return@Canvas
