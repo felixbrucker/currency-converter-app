@@ -4,7 +4,6 @@ import com.felixbrucker.currencyconverter.data.local.ExchangeRateEntity
 import com.felixbrucker.currencyconverter.data.local.HistoricalRateEntity
 import com.felixbrucker.currencyconverter.model.CurrencyHistoricalSummary
 import com.felixbrucker.currencyconverter.model.HistoricalDataPoint
-import kotlin.time.Duration.Companion.days
 
 object HistoricalRateCalculator {
 
@@ -52,12 +51,9 @@ object HistoricalRateCalculator {
     fun buildSummaryMap(
         codes: List<String>,
         baseCode: String,
-        historyByCode: Map<String, List<HistoricalRateEntity>>,
         liveRates: Map<String, ExchangeRateEntity>,
         sevenDayRefRates: Map<String, HistoricalRateEntity>,
-        nowMillis: Long,
     ): Map<String, CurrencyHistoricalSummary> {
-        val sevenDaysAgoMillis = nowMillis - 7.days.inWholeMilliseconds
         val liveBaseRate = liveRates[baseCode]?.rateToUsd
         val refBaseRate = sevenDayRefRates[baseCode]?.rateToUsd
 
@@ -83,21 +79,10 @@ object HistoricalRateCalculator {
                     null
                 }
 
-                val fullSeries = buildSeriesForPair(
-                    targetCode = code,
-                    baseCode = baseCode,
-                    historyByCode = historyByCode,
-                    liveRates = liveRates
-                )
-                val sparklinePoints = fullSeries
-                    .filter { it.timestampMillis >= sevenDaysAgoMillis }
-                    .map { it.rate }
-
                 put(
                     code,
                     CurrencyHistoricalSummary(
-                        changePercent7d = calculatePercentChange(currentRate, refRate),
-                        sparklinePoints = sparklinePoints
+                        changePercent7d = calculatePercentChange(currentRate, refRate)
                     )
                 )
             }

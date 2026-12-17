@@ -35,7 +35,7 @@ object CurrencyFormatter {
         if (amount.isNaN() || amount.isInfinite()) return "0"
         val standardFormatted = formatStandard(amount, currency)
         val estimatedWidth = estimateTextWidthInDigits(standardFormatted)
-        if (estimatedWidth > 7.0) {
+        if (estimatedWidth > 8.0) {
             val absAmount = abs(amount)
             if (absAmount >= 1000.0) {
                 val (divisor, suffix) = when {

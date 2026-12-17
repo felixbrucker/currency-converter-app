@@ -275,11 +275,6 @@ class CurrencyRepository(
 
     suspend fun getSetting(key: String): String? = dao.getSetting(key)?.value
 
-    fun getSparklineHistoricalRatesFlow(codes: List<String>): Flow<List<HistoricalRateEntity>> {
-        if (codes.isEmpty()) return flowOf(emptyList())
-        return dao.getHistoricalRatesSince(codes = codes, since = now() - 7.days)
-    }
-
     fun getFullHistoricalRatesFlow(targetCode: String, baseCode: String): Flow<List<HistoricalRateEntity>> {
         val codes = listOf(targetCode, baseCode).distinct()
         return dao.getHistoricalRatesSince(codes = codes, since = now() - 30.days)

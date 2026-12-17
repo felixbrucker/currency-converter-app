@@ -5,7 +5,6 @@ import androidx.compose.runtime.Immutable
 @Immutable
 data class CurrencyHistoricalSummary(
     val changePercent7d: Double? = null,
-    val sparklinePoints: List<Double> = emptyList(),
 )
 
 @Immutable

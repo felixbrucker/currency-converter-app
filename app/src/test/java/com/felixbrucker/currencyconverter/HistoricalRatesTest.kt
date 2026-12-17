@@ -46,22 +46,7 @@ class HistoricalRatesTest {
 
     @Test
     fun `buildSummaryMap calculates cross-rates and vs USD for active currency`() {
-        val tMinus10d = baseTime - 10.days
         val tMinus7d = baseTime - 7.days
-        val tMinus2d = baseTime - 2.days
-
-        val historyByCode = mapOf(
-            "BRL" to listOf(
-                HistoricalRateEntity(code = "BRL", rateToUsd = 5.0, createdAt = tMinus10d),
-                HistoricalRateEntity(code = "BRL", rateToUsd = 5.0, createdAt = tMinus7d),
-                HistoricalRateEntity(code = "BRL", rateToUsd = 5.5, createdAt = tMinus2d),
-            ),
-            "ARS" to listOf(
-                HistoricalRateEntity(code = "ARS", rateToUsd = 1000.0, createdAt = tMinus10d),
-                HistoricalRateEntity(code = "ARS", rateToUsd = 1000.0, createdAt = tMinus7d),
-                HistoricalRateEntity(code = "ARS", rateToUsd = 1210.0, createdAt = tMinus2d),
-            )
-        )
 
         val liveRates = mapOf(
             "BRL" to ExchangeRateEntity(code = "BRL", rateToUsd = 6.0, lastUpdatedAt = baseTime),
@@ -76,23 +61,17 @@ class HistoricalRatesTest {
         val summaries = HistoricalRateCalculator.buildSummaryMap(
             codes = listOf("BRL", "ARS"),
             baseCode = "BRL",
-            historyByCode = historyByCode,
             liveRates = liveRates,
             sevenDayRefRates = sevenDayRefs,
-            nowMillis = baseTime.toEpochMilliseconds()
         )
 
         val brl = summaries.getValue("BRL")
         // BRL went 5.0 -> 6.0 (+20%)
         assertEquals(20.0, brl.changePercent7d!!, 0.001)
-        // Sparkline excludes tMinus10d, includes tMinus7d, tMinus2d, and live baseTime
-        assertEquals(listOf(5.0, 5.5, 6.0), brl.sparklinePoints)
 
         val ars = summaries.getValue("ARS")
         // Cross rate ARS/BRL: 7d ago = 1000/5 = 200, live = 1500/6 = 250 (+25%)
         assertEquals(25.0, ars.changePercent7d!!, 0.001)
-        // Cross sparkline: 1000/5=200, 1210/5.5=220, 1500/6=250
-        assertEquals(listOf(200.0, 220.0, 250.0), ars.sparklinePoints)
     }
 
     @Test

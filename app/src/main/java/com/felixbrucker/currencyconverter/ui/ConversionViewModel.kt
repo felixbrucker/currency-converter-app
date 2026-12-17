@@ -362,26 +362,17 @@ class ConversionViewModel(application: Application) : AndroidViewModel(applicati
         repository.getSevenDayReferenceRatesFlow(codes)
     }
 
-    @OptIn(ExperimentalCoroutinesApi::class)
-    private val sparklineRatesFlow = selectedCurrencyCodesFlow.flatMapLatest { codes ->
-        repository.getSparklineHistoricalRatesFlow(codes)
-    }
-
     val historicalSummaries: StateFlow<Map<String, CurrencyHistoricalSummary>> = combine(
         selectedCurrencyCodesFlow,
-        sparklineRatesFlow,
         repository.ratesFlow,
         sevenDayRefRatesFlow,
         _activeCurrencyCode,
-    ) { selectedCodes, sparklineRates, liveRates, sevenDayRefs, activeCode ->
-        val historyByCode = sparklineRates.groupBy { it.code }
+    ) { selectedCodes, liveRates, sevenDayRefs, activeCode ->
         HistoricalRateCalculator.buildSummaryMap(
             codes = selectedCodes,
             baseCode = activeCode,
-            historyByCode = historyByCode,
             liveRates = liveRates,
             sevenDayRefRates = sevenDayRefs,
-            nowMillis = now().toEpochMilliseconds()
         )
     }.stateIn(
         scope = viewModelScope,

@@ -228,13 +228,6 @@ fun ConversionCard(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.widthIn(max = 110.dp)
                             )
-                            if (!isUsdBaseRow && historicalSummary != null && historicalSummary.sparklinePoints.size >= 2) {
-                                Spacer(modifier = Modifier.width(6.dp))
-                                RateSparkline(
-                                    points = historicalSummary.sparklinePoints,
-                                    isPositive = (historicalSummary.changePercent7d ?: 0.0) >= 0.0
-                                )
-                            }
                         }
                     }
                 }
