@@ -13,24 +13,27 @@ class CurrencyFormatterTest {
 
     @Test
     fun formatAmount_visualWidthEstimation_formatsBasedOnProportionalGlyphWidths() {
-        // Standard USD formatted strings within ~7.0 regular digit width remain unchanged (7-digit amounts)
+        // Standard USD formatted strings within ~8.0 regular digit width remain unchanged
         assertEquals("1,000.00", CurrencyFormatter.formatAmount(1000.0, usd))
         assertEquals("12,345.67", CurrencyFormatter.formatAmount(12345.67, usd))
         assertEquals("88,888.88", CurrencyFormatter.formatAmount(88888.88, usd))
+        assertEquals("123,456.78", CurrencyFormatter.formatAmount(123456.78, usd))
 
         // Slim digits (like '1' @ 0.50 and '7' @ 0.75) take less visual width, allowing more digits to fit uncompacted
         assertEquals("111,111.11", CurrencyFormatter.formatAmount(111111.11, usd))
         assertEquals("777,777.77", CurrencyFormatter.formatAmount(777777.77, usd))
 
-        // 8-digit numbers exceeding visual width threshold switch to compact formatting with up to 4 decimal places
-        assertEquals("123.4568k", CurrencyFormatter.formatAmount(123456.78, usd))
+        // Numbers exceeding visual width threshold (8.0) switch to compact formatting with up to 4 decimal places
+        assertEquals("800k", CurrencyFormatter.formatAmount(800000.0, usd))
         assertEquals("1.2346m", CurrencyFormatter.formatAmount(1234567.89, usd))
         assertEquals("1m", CurrencyFormatter.formatAmount(1000000.0, usd))
         assertEquals("1.5m", CurrencyFormatter.formatAmount(1500000.0, usd))
 
         // JPY (0 decimal places)
         assertEquals("1,234,567", CurrencyFormatter.formatAmount(1234567.0, jpy))
-        assertEquals("12.3457m", CurrencyFormatter.formatAmount(12345678.0, jpy))
+        assertEquals("12,345,678", CurrencyFormatter.formatAmount(12345678.0, jpy))
+        assertEquals("123,456,789", CurrencyFormatter.formatAmount(123456789.0, jpy))
+        assertEquals("888.8889m", CurrencyFormatter.formatAmount(888888888.0, jpy))
     }
 
     @Test
